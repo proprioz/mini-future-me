@@ -89,15 +89,13 @@ export type Mark = { on?: boolean } & (
 
 /** One option of « Crée ton perso » found on a photo, replayed by the analysis animation. */
 export interface Finding {
-  view: 'front' | 'back'; // the profiles only inform the final hair style
+  view: 'front' | 'profile' | 'back'; // the profile: the left or right photo, whichever was given
   icon: IconName;
   title: string;
   value: string;
   patch: Partial<Look>;
   color?: string;
   marks: Mark[];
-  /** Shown once every photo has been scanned (it uses them all). */
-  final?: boolean;
 }
 
 /** One line of the console report (keys are the column titles). */
@@ -498,7 +496,8 @@ export function classify(features: Features, views: PhotoViews): Classification 
   const measured: Partial<Record<keyof Look, Rgb>> = {};
   const add = (view: Finding['view'], finding: Omit<Finding, 'view' | 'marks'> & { marks?: Mark[] }) => {
     const patch = fitLook(finding.patch, gender);
-    const marks = (finding.marks ?? []).map((m) => normalize(views[view]!, m));
+    const photo = view === 'profile' ? views.left ?? views.right : views[view];
+    const marks = (finding.marks ?? []).map((m) => normalize(photo!, m));
     findings.push({ view, ...finding, patch, marks });
     Object.assign(look, patch);
   };
@@ -514,6 +513,20 @@ export function classify(features: Features, views: PhotoViews): Classification 
     : facialHairSeen > 0.5 && facialHair!.color ? beardColorLikelihood(facialHair!.color, facial!) : {});
   context.hair = hairColor;
   if (hairSeen) measured.hair = measured.beardColor = hair.color!;
+
+  if (hairStyle) {
+    // The hair comes first, with a cut guessed on the front photo alone; the profile then decides it.
+    const frontStyle = decide('hairStyle', context, styleLikelihood({ ...features, left: null, right: null } as Features & { hair: HairFront }, headwear === 'cap'));
+    const value = label(HAIR_STYLES, frontStyle);
+    add('front', hairSeen ? {
+      icon: 'hair-dryer', title: 'Cheveux', color: hairColor, value: `${HAIR_NAMES[hairColor]}, ${value.toLowerCase()}`,
+      patch: { hair: hairColor, hairStyle: frontStyle },
+      marks: [{ type: 'mask', cls: 1 }, ...(hair.marks.crown ? [{ type: 'box' as const, box: hair.marks.crown }] : [])],
+    } : { icon: 'scissors', title: 'Coupe', value, patch: { hairStyle: frontStyle } });
+    if (features.left || features.right) {
+      add('profile', { icon: 'scissors', title: 'Coupe', value: label(HAIR_STYLES, hairStyle), patch: { hairStyle }, marks: [{ type: 'mask', cls: 1 }] });
+    }
+  }
 
   if (face && g) {
     add('front', {
@@ -600,17 +613,6 @@ export function classify(features: Features, views: PhotoViews): Classification 
       patch: { mustache },
       marks: [{ type: 'dots', points: facialHair.marks.mustache, big: true, on: mustache !== 'none' }],
     });
-  }
-
-  if (hairStyle) {
-    if (hairSeen) {
-      add('front', {
-        icon: 'hair-dryer', title: 'Cheveux', color: hairColor, value: HAIR_NAMES[hairColor], patch: { hair: hairColor },
-        marks: [{ type: 'mask', cls: 1 }, ...(hair.marks.crown ? [{ type: 'box' as const, box: hair.marks.crown }] : [])],
-      });
-    }
-    // Uses the profiles too: shown once every photo has been scanned.
-    add('front', { icon: 'scissors', title: 'Coupe', value: label(HAIR_STYLES, hairStyle), patch: { hairStyle }, final: true });
   }
 
   // Not measured (face shape, trousers, shoes…): the base look, without a finding. Freckles depend

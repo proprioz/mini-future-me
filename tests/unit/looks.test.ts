@@ -90,6 +90,21 @@ describe('the scan', () => {
       expect(codedGenders(result).size).toBeLessThanOrEqual(1);
     }
   });
+
+  // The scan screen shows the hair cut guessed on the front photo first, then the one of the profile:
+  // replayed in order, the findings end on the look the scan returns.
+  test('the findings end on its look, the profile deciding the cut', () => {
+    const hair = { hatTop: 0, coverTop: 0, coverSides: 0, coverColor: null, amount: 0.45, length: -0.6, curls: 0.3,
+      color: [90, 60, 40], cropped: false, marks: { crown: null } };
+    const photo = { width: 400, height: 512 };
+    const bun = { backY: 0.05, hang: -0.1, hangWidth: 0 };
+    const { look, findings } = classify({ ageGender: { male: 0.1, age: 30 }, hair, left: bun } as Parameters<typeof classify>[0],
+      { front: photo, left: photo } as Parameters<typeof classify>[1]);
+    expect(findings.filter((f) => f.patch.hairStyle).map((f) => [f.view, f.patch.hairStyle]))
+      .toEqual([['front', 'pixie'], ['profile', 'bun']]);
+    const replayed = Object.assign({}, ...findings.map((f) => f.patch));
+    for (const [key, value] of Object.entries(replayed)) expect([key, value]).toEqual([key, look[key as keyof typeof look]]);
+  });
 });
 
 describe('the famous characters', () => {

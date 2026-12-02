@@ -315,15 +315,17 @@ export class ScanScreen {
       return;
     }
 
-    // The avatar stays the one already on screen: each finding changes only what it found, straight to its final
-    // value, and what no photo shows (trousers, shoes…) comes at the end.
-    this.look = {};
+    // What no finding sets (face shape, outfit, trousers, shoes…) takes its final value right away; the rest
+    // stays as on screen until each finding sets what it found.
+    const found = new Set(result.findings.flatMap((finding) => Object.keys(finding.patch)));
+    this.look = Object.fromEntries(Object.entries({ ...DEFAULT_LOOK, ...result.look }).filter(([key]) => !found.has(key)));
+    this.character.setLook({ ...this.startLook, ...this.look });
     this.setState('analyzing', {
       instruction: 'Regarde ce que je repère sur tes photos…',
       skip: 'Passer l’animation',
       onSkip: () => this.analysis.skip(),
     });
-    await this.analysis.play({ ...result, views: { ...result.views, profile: result.views.left } }, (finding) => this.addFinding(finding, result.look));
+    await this.analysis.play({ ...result, views: { ...result.views, profile: result.views.left } }, (finding) => this.addFinding(finding));
     if (this.el.dataset.state !== 'analyzing') return;
 
     this.look = result.look;
@@ -331,15 +333,16 @@ export class ScanScreen {
     this.showDone();
   }
 
-  /** Each finding sets the options it found on the avatar, as in `look`, as the animation reaches it. */
-  addFinding(finding: Finding, look: Partial<Look>) {
-    if (finding.patch) {
-      for (const key of Object.keys(finding.patch) as (keyof Look)[]) Object.assign(this.look, { [key]: look[key] });
-      this.character.setLook({ ...this.startLook, ...this.look });
-      this.stage.setView('stage', this.character.group); // room for headwear
-      this.character.setExpression('happy');
-    }
-    if (finding.final) this.character.hop();
+  /**
+   * Each finding sets the options it found on the avatar as the animation reaches it: its final value, or for
+   * the hair cut, the guess of the front photo until the profile decides it.
+   */
+  addFinding(finding: Finding) {
+    if (!finding.patch) return;
+    Object.assign(this.look, finding.patch);
+    this.character.setLook({ ...this.startLook, ...this.look });
+    this.stage.setView('stage', this.character.group); // room for headwear
+    this.character.setExpression('happy');
   }
 
   /** Photos are dropped as soon as they are no longer shown. */

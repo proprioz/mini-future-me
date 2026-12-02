@@ -41,7 +41,7 @@ export type FindingMark = { on?: boolean } & (
   | { type: 'dots'; points: Point[]; big?: boolean }
 );
 
-/** One thing the scan found, replayed during the animation; `final` ones use every photo. */
+/** One thing the scan found, replayed during the animation when its photo is scanned. */
 export interface Finding {
   view: SlotName;
   icon: IconName;
@@ -49,7 +49,6 @@ export interface Finding {
   value: string;
   color?: string;
   patch?: Partial<Look>;
-  final?: boolean;
   marks: FindingMark[];
 }
 
@@ -221,7 +220,7 @@ export class AnalysisView {
       await this.animate((t) => {
         card.scan = t;
       }, SCAN_TIME);
-      for (const finding of findings.filter((f) => f.view === slot.name && !f.final)) {
+      for (const finding of findings.filter((f) => f.view === slot.name)) {
         this.show(card, finding);
         onFinding(finding);
         await this.wait(FINDING_TIME);
@@ -229,12 +228,7 @@ export class AnalysisView {
       card.el.classList.add('seen');
     }
 
-    // Final decisions (hair style) use every photo.
     this.focus(null);
-    for (const finding of findings.filter((f) => f.final)) {
-      onFinding(finding);
-      await this.wait(FINDING_TIME);
-    }
     this.skipping = true;
     this.draw();
     this.running = false;
